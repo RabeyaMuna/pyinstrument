@@ -5,35 +5,48 @@ on:
     branches: [ main ]
 
 jobs:
-  pre-commit:
+  prek:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         # Checkout pull request HEAD commit instead of merge commit
         ref: ${{ github.event.pull_request.head.sha }}
         fetch-depth: 0
-    - uses: actions/setup-python@v2
+    - uses: actions/setup-python@v7
     - name: Install Python deps
       run: |
         pip install -r requirements-dev.txt
-    - uses: pre-commit/action@v2.0.3
-      with:
-        token: ${{ secrets.GITHUB_TOKEN }}
+    - uses: j178/prek-action@v3.1.0
 
   test:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13-dev"]
+        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+        # setup-python has no 3.8/3.9 builds for ubuntu-latest (26.04), so
+        # test those on 24.04 instead
+        exclude:
+          - os: ubuntu-latest
+            python-version: "3.8"
+          - os: ubuntu-latest
+            python-version: "3.9"
+        include:
+          - os: ubuntu-24.04
+            python-version: "3.8"
+          - os: ubuntu-24.04
+            python-version: "3.9"
+          # also add an aarch64 test, just one python version
+          - os: ubuntu-24.04-arm
+            python-version: "3.14"
       fail-fast: false
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
 
@@ -45,33 +58,3 @@ jobs:
     - name: Test with pytest
       run: |
         pytest && pytest --only-ipython-magic
-
-  test-aarch64:
-    name: "test (aarch64, ${{ matrix.pyver }})"
-    strategy:
-      matrix:
-        pyver: [cp312-cp312]
-      fail-fast: false
-    runs-on: ubuntu-latest
-    env:
-      py: /opt/python/${{ matrix.pyver }}/bin/python
-      img: quay.io/pypa/manylinux2014_aarch64
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v4
-    - name: Set up QEMU
-      id: qemu
-      uses: docker/setup-qemu-action@v3
-    - name: Install dependencies and test
-      run: |
-            docker run --rm -v ${{ github.workspace }}:/ws:rw --workdir=/ws \
-            -e QEMU_EMULATED=1 \
-            -e CI=1 \
-            ${{ env.img }} \
-            bash -exc '${{ env.py }} -m venv .env && \
-            source .env/bin/activate && \
-            pip install --upgrade pip && \
-            pip install -e ".[test]" && \
-            pytest && \
-            pytest --only-ipython-magic && \
-            deactivate'
